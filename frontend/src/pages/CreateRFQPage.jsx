@@ -12,9 +12,9 @@ const getInitialForm = () => {
   return {
     name: "Delhi to Mumbai 32ft Container Transport",
     reference_id: `RFQ-DEL-MUM-${Math.floor(1000 + Math.random() * 9000)}`,
-    bid_start_time: formatDateTime(now),
-    initial_closing_time: formatDateTime(new Date(now.getTime() + 30 * 60000)),
-    forced_closing_time: formatDateTime(new Date(now.getTime() + 60 * 60000)),
+    bid_start_time: formatDateTime(new Date(now.getTime() + 10 * 60000)),
+    initial_closing_time: formatDateTime(new Date(now.getTime() + 40 * 60000)),
+    forced_closing_time: formatDateTime(new Date(now.getTime() + 70 * 60000)),
     pickup_date: formatDateTime(new Date(now.getTime() + 48 * 3600000)),
     trigger_window_x: 5,
     extension_duration_y: 5,
