@@ -7,6 +7,7 @@ export default function RFQListPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let isMounted = true;
@@ -16,6 +17,7 @@ export default function RFQListPage() {
         const data = await fetchRFQs();
         if (isMounted) {
           setRfqs(data);
+          setNow(Date.now());
         }
       } catch (err) {
         console.error("Failed to load RFQs:", err);
@@ -184,12 +186,25 @@ export default function RFQListPage() {
                   </div>
                 </div>
 
-                <Link
-                  to={`/rfqs/${rfq.id}`}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm text-center transition block"
-                >
-                  View Auction & Bids →
-                </Link>
+                <div className="flex gap-2">
+                  <Link
+                    to={`/rfqs/${rfq.id}`}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm text-center transition block"
+                  >
+                    View Auction & Bids →
+                  </Link>
+                  {isActive &&
+                    new Date(rfq.bid_start_time).getTime() > now &&
+                    rfq.total_bids_count === 0 && (
+                      <Link
+                        to={`/rfqs/${rfq.id}/edit`}
+                        className="py-2.5 px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-sm text-center transition block"
+                        title="Edit RFQ"
+                      >
+                        Edit
+                      </Link>
+                    )}
+                </div>
               </div>
             );
           })}

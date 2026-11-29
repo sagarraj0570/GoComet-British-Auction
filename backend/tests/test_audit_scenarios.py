@@ -575,7 +575,9 @@ def test_scenario_7_concurrency():
     assert Decimal(str(details["rankings"][0]["total_quote"])) == Decimal("40000.00")
     assert details["current_lowest_bid"] == "40000.00"
     # 4. Activity logs contain RFQ_CREATED + 6 BID_SUBMITTED + L1_CHANGED events
-    bid_logs = [l for l in details["activity_logs"] if l["event_type"] == "BID_SUBMITTED"]
+    bid_logs = [
+        l for l in details["activity_logs"] if l["event_type"] == "BID_SUBMITTED"
+    ]
     assert len(bid_logs) == 6
 
 
@@ -629,7 +631,9 @@ def test_scenario_8_data_integrity():
         # 3. Check activity log exists for this bid
         log = (
             db.query(ActivityLog)
-            .filter(ActivityLog.rfq_id == rfq_id, ActivityLog.event_type == "BID_SUBMITTED")
+            .filter(
+                ActivityLog.rfq_id == rfq_id, ActivityLog.event_type == "BID_SUBMITTED"
+            )
             .first()
         )
         assert log is not None

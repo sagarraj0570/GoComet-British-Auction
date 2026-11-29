@@ -5,6 +5,7 @@ from app.schemas.rfq import (
     RFQCreate,
     RFQDetail,
     RFQSummary,
+    RFQUpdate,
     SupplierRank,
 )
 
@@ -16,5 +17,6 @@ __all__ = [
     "RFQCreate",
     "RFQDetail",
     "RFQSummary",
+    "RFQUpdate",
     "SupplierRank",
 ]

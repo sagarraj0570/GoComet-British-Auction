@@ -14,6 +14,7 @@ from app.schemas.rfq import (
     RFQCreate,
     RFQDetail,
     RFQSummary,
+    RFQUpdate,
 )
 from app.services.auction_service import (
     calculate_supplier_rankings,
@@ -310,5 +311,101 @@ def force_close_rfq(rfq_id: int, db: DbSession):
         current_lowest_bid=ranks[0].total_quote if ranks else None,
         current_l1_supplier=ranks[0].supplier_name if ranks else None,
         total_bids_count=len(bids),
+        created_at=rfq.created_at,
+    )
+
+
+@router.put("/{rfq_id}", response_model=RFQDetail)
+def update_rfq(rfq_id: int, payload: RFQUpdate, db: DbSession):
+    """Update an already-created RFQ before bidding starts and when no bids exist."""
+    # Lock RFQ row using SELECT FOR UPDATE
+    rfq = db.query(RFQ).filter(RFQ.id == rfq_id).with_for_update().first()
+    if not rfq:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"RFQ with ID {rfq_id} not found.",
+        )
+
+    now = get_current_utc()
+
+    # Restriction: Cannot edit if auction is closed or force closed
+    if rfq.status in [RFQStatus.CLOSED.value, RFQStatus.FORCE_CLOSED.value]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot edit RFQ: Auction is already {rfq.status}.",
+        )
+
+    # Restriction 1: Cannot edit if bidding has already started
+    if now >= rfq.bid_start_time:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot edit RFQ: Bidding has already started for this auction.",
+        )
+
+    # Restriction 2: Cannot edit if any bids have been submitted
+    bids_count = db.query(Bid).filter(Bid.rfq_id == rfq.id).count()
+    if bids_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot edit RFQ: One or more bids have already been submitted.",
+        )
+
+    # Apply updates (reference_id remains strictly immutable)
+    rfq.name = payload.name
+    rfq.bid_start_time = payload.bid_start_time
+    rfq.initial_closing_time = payload.initial_closing_time
+    rfq.current_closing_time = (
+        payload.initial_closing_time
+    )  # Reset current closing to updated initial closing
+    rfq.forced_closing_time = payload.forced_closing_time
+    rfq.pickup_date = payload.pickup_date
+    rfq.trigger_window_x = payload.trigger_window_x
+    rfq.extension_duration_y = payload.extension_duration_y
+    rfq.trigger_on_bid = payload.trigger_on_bid
+    rfq.trigger_on_rank_change = payload.trigger_on_rank_change
+    rfq.trigger_on_l1_change = payload.trigger_on_l1_change
+
+    # Record RFQ_UPDATED event in activity log
+    log = ActivityLog(
+        rfq_id=rfq.id,
+        event_type="RFQ_UPDATED",
+        summary=f"RFQ '{rfq.name}' details and schedule updated by buyer.",
+        details=(
+            f"Start: {rfq.bid_start_time.isoformat()}, Initial Close: {rfq.initial_closing_time.isoformat()}, "
+            f"Forced Close: {rfq.forced_closing_time.isoformat()}, X: {rfq.trigger_window_x}m, Y: {rfq.extension_duration_y}m"
+        ),
+        created_at=now,
+    )
+    db.add(log)
+    db.commit()
+    db.refresh(rfq)
+
+    logs = (
+        db.query(ActivityLog)
+        .filter(ActivityLog.rfq_id == rfq.id)
+        .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+        .all()
+    )
+
+    return RFQDetail(
+        id=rfq.id,
+        reference_id=rfq.reference_id,
+        name=rfq.name,
+        status=rfq.status,
+        bid_start_time=rfq.bid_start_time,
+        initial_closing_time=rfq.initial_closing_time,
+        current_closing_time=rfq.current_closing_time,
+        forced_closing_time=rfq.forced_closing_time,
+        pickup_date=rfq.pickup_date,
+        trigger_window_x=rfq.trigger_window_x,
+        extension_duration_y=rfq.extension_duration_y,
+        trigger_on_bid=rfq.trigger_on_bid,
+        trigger_on_rank_change=rfq.trigger_on_rank_change,
+        trigger_on_l1_change=rfq.trigger_on_l1_change,
+        current_lowest_bid=None,
+        current_l1_supplier=None,
+        rankings=[],
+        bids=[],
+        activity_logs=[ActivityLogOut.model_validate(l) for l in logs],
         created_at=rfq.created_at,
     )

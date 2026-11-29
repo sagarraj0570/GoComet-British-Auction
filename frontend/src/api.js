@@ -25,6 +25,11 @@ export const createRFQ = async (payload) => {
   return res.data;
 };
 
+export const updateRFQ = async (id, payload) => {
+  const res = await api.put(`/rfqs/${id}`, payload);
+  return res.data;
+};
+
 export const submitBid = async (rfqId, payload) => {
   const res = await api.post(`/rfqs/${rfqId}/bids`, payload);
   return res.data;

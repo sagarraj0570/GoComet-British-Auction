@@ -45,6 +45,13 @@ Maintains a permanent record of every accepted bid submitted during the auction,
 
 ---
 
+### 6. Pre-Auction RFQ Editing
+Allows buyers to update RFQ details, service dates, closing times, and extension trigger rules before bidding begins and only when no bids have been placed. The RFQ reference ID is immutable, and successful edits reset the current closing time and log an `RFQ_UPDATED` event in the audit trail.
+
+![Pre-Auction RFQ Editing](docs/screenshots/06_rfq_edit_page.png)
+
+---
+
 ## How the Auction Works
 
 ### 1. Bidding & Total Price
@@ -84,6 +91,15 @@ If multiple triggers are satisfied by a single bid submission, only one extensio
 
 ### 5. Forced Closing Time (Hard Limit)
 The buyer sets a `forced_closing_time`. The auction can never extend beyond this timestamp. Once the clock reaches this time, the auction automatically transitions to `FORCE_CLOSED`, and no further bids are accepted.
+
+### 6. Pre-Auction RFQ Editing Rules
+Buyers can modify an RFQ after creation, subject to strict guardrails that preserve auction integrity:
+- **Pre-Start Only:** An RFQ can only be edited before its `bid_start_time` (`now < bid_start_time`).
+- **Zero Bids Required:** If any supplier has already submitted a quote (`bids_count > 0`), editing is rejected to preserve fair competition.
+- **Active Status Only:** Closed or force-closed auctions cannot be modified.
+- **Immutable Reference ID:** The reference ID (`reference_id`) is permanently fixed upon creation and cannot be changed.
+- **Closing Time Reset:** When the initial closing time is edited, `current_closing_time` is automatically reset to match the new `initial_closing_time`.
+- **Audit Logging:** Every successful edit records an `RFQ_UPDATED` event with full details in the activity log.
 
 ---
 
@@ -129,7 +145,7 @@ For detailed architectural flowcharts and entity relationships, see:
    The backend does all validation and calculations. The frontend never determines rankings, extensions, or auction status.
 
 2. **Concurrency & Row Locking (`SELECT ... FOR UPDATE`):**
-   When multiple suppliers submit bids at the same moment, race conditions could lead to incorrect rankings or missed extensions. To solve this, `submit_bid` uses SQLAlchemy's `.with_for_update()` to lock the specific RFQ row during the transaction. This serializes incoming bids so each one is evaluated against the most up-to-date state.
+   When multiple suppliers submit bids at the same moment, race conditions could lead to incorrect rankings or missed extensions. To solve this, `submit_bid` and `update_rfq` use SQLAlchemy's `.with_for_update()` to lock the specific RFQ row during transactions. This serializes operations so each one is evaluated safely against the most up-to-date state.
 
 3. **Atomic Transactions:**
    Adding the bid, recalculating supplier rankings, evaluating extension triggers, updating the closing time, and creating the activity log entry all happen inside a single database transaction. If anything fails, the entire transaction rolls back.
@@ -138,7 +154,7 @@ For detailed architectural flowcharts and entity relationships, see:
    All charges and total quotes are stored using PostgreSQL's `NUMERIC(12, 2)` and Python's `Decimal` type to avoid floating-point math issues.
 
 5. **Append-Only Activity Log:**
-   Every major action creates an immutable log entry in the `activity_logs` table (e.g. `RFQ_CREATED`, `BID_SUBMITTED`, `L1_CHANGED`, `AUCTION_EXTENDED`, `AUCTION_CLOSED`, `AUCTION_FORCE_CLOSED`).
+   Every major action creates an immutable log entry in the `activity_logs` table (e.g. `RFQ_CREATED`, `RFQ_UPDATED`, `BID_SUBMITTED`, `L1_CHANGED`, `AUCTION_EXTENDED`, `AUCTION_CLOSED`, `AUCTION_FORCE_CLOSED`).
 
 6. **Live Polling on Frontend:**
    The auction details page polls the backend every 3 seconds so the countdown clock, leaderboard, bid table, and activity timeline stay synchronized across different browser tabs without requiring a complex WebSocket server.
@@ -181,7 +197,8 @@ GoComet_BritishAuction/
 │   ├── tests/
 │   │   ├── __init__.py
 │   │   ├── test_auction_engine.py  # Base engine tests
-│   │   └── test_audit_scenarios.py # Tests for all 8 audit scenarios
+│   │   ├── test_audit_scenarios.py # Tests for all 8 audit scenarios
+│   │   └── test_rfq_edit.py        # Automated tests for RFQ editing & restrictions
 │   ├── main.py                 # FastAPI application and CORS setup
 │   └── requirements.txt        # Backend dependencies
 ├── frontend/
@@ -192,6 +209,7 @@ GoComet_BritishAuction/
 │   │   │   └── Navbar.jsx         # Navigation bar
 │   │   ├── pages/
 │   │   │   ├── CreateRFQPage.jsx  # Form to publish new RFQs
+│   │   │   ├── EditRFQPage.jsx    # Form to edit pre-auction RFQs
 │   │   │   ├── RFQDetailPage.jsx  # Live bidding, leaderboard, and logs
 │   │   │   └── RFQListPage.jsx    # Auction listing with status filter
 │   │   ├── api.js              # Axios API service
@@ -298,6 +316,7 @@ GoComet_BritishAuction/
 | `POST` | `/api/rfqs` | Create a new RFQ auction |
 | `GET` | `/api/rfqs` | List all RFQs with current status and lowest quote |
 | `GET` | `/api/rfqs/{id}` | Get complete RFQ details, current rankings, bids, and activity logs |
+| `PUT` | `/api/rfqs/{id}` | Update an RFQ before bidding begins (validates start time and zero bids) |
 | `POST` | `/api/rfqs/{id}/bids` | Submit a supplier quote (with row locking and extension checks) |
 | `POST` | `/api/rfqs/{id}/force-close` | Manually force close an active auction |
 | `GET` | `/health` | Health check endpoint |
@@ -311,7 +330,7 @@ From the `backend/` folder with your virtual environment activated:
 ```powershell
 pytest -v
 ```
-All 13 tests pass:
+All 19 tests pass:
 - RFQ creation, validation, and listing
 - Multi-supplier bidding and L1 re-ranking
 - Latest bid precedence rule (50k $\rightarrow$ 45k $\rightarrow$ 55k)
@@ -320,6 +339,7 @@ All 13 tests pass:
 - Forced closure ceiling enforcement
 - Concurrent multi-threaded bidding with row-level locks
 - Decimal precision and activity logging
+- Pre-auction RFQ editing (successful updates, date validations, reject after start, reject after bids, reject when closed, 404 handling)
 
 ### Code Quality Checks
 ```powershell

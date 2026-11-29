@@ -113,7 +113,7 @@ An append-only audit trail recording every state change and event in an auction.
 | :--- | :--- | :--- | :--- |
 | `id` | `INTEGER` | Primary Key, Autoincrement | Unique activity log ID |
 | `rfq_id` | `INTEGER` | Foreign Key (`rfqs.id`), Not Null | Parent RFQ reference (Cascades on delete) |
-| `event_type` | `VARCHAR(64)` | Not Null | `RFQ_CREATED`, `BID_SUBMITTED`, `L1_CHANGED`, `AUCTION_EXTENDED`, `AUCTION_CLOSED`, `AUCTION_FORCE_CLOSED` |
+| `event_type` | `VARCHAR(64)` | Not Null | `RFQ_CREATED`, `RFQ_UPDATED`, `BID_SUBMITTED`, `L1_CHANGED`, `AUCTION_EXTENDED`, `AUCTION_CLOSED`, `AUCTION_FORCE_CLOSED` |
 | `summary` | `VARCHAR(500)` | Not Null | Human-readable event description |
 | `details` | `TEXT` | Nullable | Additional structured context (triggers hit, price breakdowns, timestamps) |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Default: `now()`, Not Null | Event timestamp |

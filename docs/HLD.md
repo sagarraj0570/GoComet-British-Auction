@@ -16,6 +16,7 @@ flowchart TD
     subgraph Client ["Client Tier (Browser)"]
         UI_List["Auction Listing Page (/)"]
         UI_Create["Create RFQ Page (/create)"]
+        UI_Edit["Edit RFQ Page (/rfqs/:id/edit)"]
         UI_Detail["Auction Details & Bidding Page (/rfqs/:id)"]
         Timer["Live Countdown Timer Component"]
     end
@@ -37,6 +38,8 @@ flowchart TD
 
     UI_List -->|GET /api/rfqs| Router
     UI_Create -->|POST /api/rfqs| Router
+    UI_Edit -->|GET /api/rfqs/:id| Router
+    UI_Edit -->|PUT /api/rfqs/:id| Router
     UI_Detail -->|GET /api/rfqs/:id| Router
     UI_Detail -->|POST /api/rfqs/:id/bids| Router
     UI_Detail -->|POST /api/rfqs/:id/force-close| Router
@@ -57,11 +60,13 @@ flowchart TD
 
 ### Frontend (React 19)
 - **Role:** Pure presentation and user interaction layer.
-- **Listing Page (`RFQListPage.jsx`):** Fetches and displays auction summary cards with status filtering (`ALL`, `ACTIVE`, `CLOSED`, `FORCE_CLOSED`) and live text search.
+- **Listing Page (`RFQListPage.jsx`):** Fetches and displays auction summary cards with status filtering (`ALL`, `ACTIVE`, `CLOSED`, `FORCE_CLOSED`), live text search, and quick links to view or edit unstarted auctions.
 - **Creation Page (`CreateRFQPage.jsx`):** Buyer form collecting RFQ details, service date, schedule times, and extension trigger configurations ($X$, $Y$, and Triggers A, B, C).
+- **Edit Page (`EditRFQPage.jsx`):** Buyer form allowing updates to pre-auction RFQ title, dates, and trigger configurations before bidding starts and only while zero bids exist. Keeps the RFQ Reference ID immutable.
 - **Details Page (`RFQDetailPage.jsx`):** 
   - Real-time countdown timer showing remaining regular time and forced close ceiling.
   - Urgency indicator that pulses amber when the auction enters the $X$-minute trigger window.
+  - Contextual "Edit RFQ" action button visible only before bidding starts with zero bids.
   - Supplier Quote Submission form with real-time total quote preview.
   - Dynamic Supplier Rankings leaderboard (highlighting L1).
   - Permanent Bid History table and chronological Activity Log feed.
@@ -71,7 +76,8 @@ flowchart TD
 - **Role:** Authoritative business logic, validation, and transaction coordinator.
 - **Validation:** Pydantic schemas validate all incoming payloads (e.g. initial closing time must be after start time; forced closing cannot be earlier than initial closing; charges must be non-negative).
 - **Single Source of Truth:** Rankings, extensions, total prices, and closure states are exclusively calculated by the backend. The frontend never decides an auction outcome.
-- **Row-Level Concurrency Control:** During bid submissions, the backend locks the RFQ row using PostgreSQL's `SELECT ... FOR UPDATE`. This ensures simultaneous bids are processed in serial order, avoiding race conditions on rankings and extension triggers.
+- **Pre-Auction Guardrails:** Enforces `PUT /api/rfqs/{id}` restrictions (disallows editing after start time or after bids exist) and resets current closing time to the updated initial closing time.
+- **Row-Level Concurrency Control:** During bid submissions and RFQ edits, the backend locks the RFQ row using PostgreSQL's `SELECT ... FOR UPDATE`. This ensures simultaneous operations are processed safely without race conditions.
 
 ### Database (PostgreSQL 19)
 - **Role:** Relational ACID storage.
@@ -143,3 +149,37 @@ $$\text{New Closing Time} = \min(\text{Current Closing Time} + Y, \text{Forced C
 - **Regular Closure:** When `now >= current_closing_time` and `now < forced_closing_time`, status changes to `CLOSED`, and an `AUCTION_CLOSED` activity log is written.
 - **Forced Closure:** When `now >= forced_closing_time` (or when a buyer clicks "Force Close"), status changes to `FORCE_CLOSED`, and an `AUCTION_FORCE_CLOSED` activity log is written.
 - Any bid submitted after regular or forced closure is rejected with HTTP 400.
+
+---
+
+### D. Pre-Auction RFQ Edit Flow
+
+```mermaid
+sequenceDiagram
+    actor Buyer as Buyer / User
+    participant API as FastAPI Router
+    participant DB as PostgreSQL 19
+
+    Buyer->>API: PUT /api/rfqs/{id} (Updated RFQ fields)
+    API->>DB: BEGIN Transaction
+    API->>DB: SELECT * FROM rfqs WHERE id = :id FOR UPDATE
+    DB-->>API: Locked RFQ Record
+
+    alt Auction Inactive (CLOSED or FORCE_CLOSED)
+        API-->>Buyer: 400 Bad Request (Auction already closed)
+    else Auction Started (now >= bid_start_time)
+        API-->>Buyer: 400 Bad Request (Bidding has already started)
+    else Bids Already Placed (bids_count > 0)
+        API-->>Buyer: 400 Bad Request (Bids have already been submitted)
+    else Valid Pre-Auction State
+        API->>DB: UPDATE rfqs SET name, bid_start_time, initial_closing_time, current_closing_time, forced_closing_time, etc.
+        API->>DB: INSERT INTO activity_logs (RFQ_UPDATED)
+        API->>DB: COMMIT Transaction
+        API-->>Buyer: 200 OK (Updated RFQ details)
+    end
+```
+
+- **Pre-Conditions:** Editing is strictly allowed only when `now < bid_start_time`, `bids_count == 0`, and `status == ACTIVE`.
+- **Immutable Identifier:** The RFQ `reference_id` cannot be modified after creation.
+- **Closing Time Synchronization:** The `current_closing_time` is automatically reset to the updated `initial_closing_time`.
+- **Auditability:** Successful updates generate an `RFQ_UPDATED` record in `activity_logs`.

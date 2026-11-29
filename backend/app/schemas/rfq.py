@@ -44,6 +44,41 @@ class RFQCreate(RFQBase):
     pass
 
 
+class RFQUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    bid_start_time: datetime
+    initial_closing_time: datetime
+    forced_closing_time: datetime
+    pickup_date: datetime
+    trigger_window_x: int = Field(
+        default=5, ge=1, description="Trigger window in minutes"
+    )
+    extension_duration_y: int = Field(
+        default=5, ge=1, description="Extension duration in minutes"
+    )
+    trigger_on_bid: bool = True
+    trigger_on_rank_change: bool = True
+    trigger_on_l1_change: bool = True
+
+    @field_validator("initial_closing_time")
+    @classmethod
+    def validate_initial_closing(cls, v: datetime, info) -> datetime:
+        start_time = info.data.get("bid_start_time")
+        if start_time and v <= start_time:
+            raise ValueError("initial_closing_time must be after bid_start_time")
+        return v
+
+    @field_validator("forced_closing_time")
+    @classmethod
+    def validate_forced_closing(cls, v: datetime, info) -> datetime:
+        closing = info.data.get("initial_closing_time")
+        if closing and v <= closing:
+            raise ValueError(
+                "forced_closing_time must be strictly later than initial_closing_time"
+            )
+        return v
+
+
 class RFQSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
