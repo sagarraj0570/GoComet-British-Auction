@@ -1,156 +1,247 @@
-# GoComet Simplified RFQ British Reverse Auction System
+# GoComet British Reverse Auction
 
-A production-grade, modular Full Stack procurement platform implementing a **Simplified British Reverse Auction** for freight Requests for Quotations (RFQs). 
+This is my submission for the GoComet Full Stack Intern assignment. It is a simplified RFQ (Request for Quotation) British Reverse Auction system built using FastAPI, PostgreSQL, and React.
 
-In this reverse auction system, suppliers compete by progressively lowering their quotes. The supplier offering the lowest valid price is designated **L1**. The system features real-time supplier rankings, buyer-configurable automatic auction extensions, hard forced closing deadlines, concurrency serialization, and a permanent append-only audit trail.
-
----
-
-## Visual UI & Application Walkthrough
-
-| 1. RFQ Listing & Status Filtering | 2. Create RFQ & Extension Engine Setup |
-| :---: | :---: |
-| ![RFQ Listing Page](docs/screenshots/01_rfq_listing_page.png) | ![RFQ Creation Page](docs/screenshots/02_rfq_creation_page.png) |
-
-| 3. Auction Countdown & Header | 4. Supplier Rankings (L1, L2, L3) |
-| :---: | :---: |
-| ![Auction Details Header](docs/screenshots/03_auction_details_page.png) | ![L1/L2 Leaderboard](docs/screenshots/04_leaderboard_l1_l2.png) |
-
-| 5. Permanent Bid Audit History & Live Event Timeline |
-| :---: |
-| ![Bid History and Activity Log](docs/screenshots/05_bid_history_and_activity_log.png) |
+In this reverse auction, suppliers compete for freight contracts by lowering their quotes. The supplier with the lowest valid price is ranked as **L1**. The system handles live bidding, automatic rankings, configurable auction extensions, forced closing deadlines, and an activity log that tracks all events.
 
 ---
 
-## 1. Features
+## Screenshots
 
-### A. RFQ Creation & Management
-- Buyer-configurable RFQ attributes: RFQ Name, Reference ID, Pickup/Service Date.
-- Multi-phase auction schedule: Bid Start Time, Initial Closing Time, and Forced Closing Time.
-- Configurable Extension Engine parameters:
-  - **$X$ (Trigger Window in minutes):** Monitored window before the current closing time.
-  - **$Y$ (Extension Duration in minutes):** Time added to the auction upon triggering.
-  - **Configurable Extension Triggers (A, B, C):**
-    1. *Trigger A:* Any accepted bid submitted during the last $X$ minutes.
-    2. *Trigger B:* Any supplier ranking change during the last $X$ minutes.
-    3. *Trigger C:* Identity of the leading (L1) supplier changes during the last $X$ minutes.
+Here are screenshots of the running application:
 
-### B. Supplier Bidding & Quotation Breakdown
-- Itemized cost components: Freight charges, Origin charges, and Destination charges.
-- Total quotation computed authoritatively by the backend:
-  $$\text{Total Quote} = \text{Freight Charges} + \text{Origin Charges} + \text{Destination Charges}$$
-- Operational logistics parameters: Transit time (in days) and Quote validity date.
-- Full permanent history: Every accepted bid is permanently preserved in the database.
+### 1. Auction Listing Page (`/`)
+Shows all RFQs with their reference IDs, status badges (Active, Closed, Force Closed), current lowest quote (L1), closing times, and total bids submitted.
 
-### C. British Reverse Auction Rules & Rankings
-- **Latest Bid Rule:** The latest accepted bid from each supplier determines their current ranking, even if a supplier raises their price above their previous bid.
-- **Dynamic Leaderboard:** Suppliers are ranked ascending by price ($L1, L2, L3, \dots$).
-- **Tie-Breaking:** If two suppliers quote identical total amounts, the earlier submission wins the higher rank.
-
-### D. Automatic Auction Extension & Hard Ceiling
-- **Extension Formula:**
-  $$\text{new\_closing\_time} = \min(\text{current\_closing\_time} + Y, \text{forced\_closing\_time})$$
-- When multiple triggers are met by a single bid, exactly one extension of $Y$ minutes is applied.
-- **Forced Close Ceiling:** The auction strictly terminates at `forced_closing_time`. No extension can bypass this hard deadline.
-
-### E. Concurrency & Data Integrity
-- **Row-Level Locking:** Uses PostgreSQL `SELECT ... FOR UPDATE` on the RFQ record during bid submission to serialize concurrent requests.
-- **Atomic Transactions:** Bid validation, rank evaluation, closing time extension, and audit logging execute within a single atomic database transaction.
-- **Monetary Precision:** Stored using PostgreSQL `NUMERIC(12, 2)` and Python `Decimal` to avoid floating-point rounding errors.
-
-### F. Real-Time Frontend UI
-- Live countdown timer with visual urgency indicators when inside the $X$-minute trigger window.
-- L1, L2, L3 Leaderboard with automatic live polling every 3 seconds.
-- Live quote total calculation directly in the bidding form.
-- Real-time activity timeline recording bids, ranking changes, extensions, and closures.
-- Buyer manual force-close control.
+![RFQ Listing Page](docs/screenshots/01_rfq_listing_page.png)
 
 ---
 
-## 2. Technology Stack
+### 2. Create RFQ Page (`/create`)
+Form where the buyer sets up the RFQ name, route, pickup date, bidding schedule, extension window ($X$), extension duration ($Y$), and selects which extension triggers are active.
 
-| Layer | Technology | Version | Purpose |
-| :--- | :--- | :--- | :--- |
-| **Backend API** | Python / FastAPI | 3.13 / 0.165 | High-performance asynchronous REST API framework |
-| **Server** | Uvicorn | 0.54 | Production ASGI web server |
-| **Database** | PostgreSQL | 19 | Authoritative ACID relational data store |
-| **ORM** | SQLAlchemy | 2.1 | Data modeling, row-level locking, and connection pooling |
-| **Migrations** | Alembic | 1.20 | Version-controlled database schema migrations |
-| **Data Validation** | Pydantic | 2.14 | Schema enforcement and runtime type validation |
-| **Frontend UI** | React / Vite | 19.3 / 8.4 | Component-based interactive user interface |
-| **Styling** | Tailwind CSS | 4.3 | Responsive utility-first styling |
-| **HTTP Client** | Axios | 1.21 | Frontend API communication |
-| **Testing** | Pytest / HTTPX | 9.2 / 0.29 | End-to-end integration and concurrency testing |
-| **Code Quality** | Ruff / Oxlint / Prettier | Latest | Python & JavaScript linting and formatting |
+![RFQ Creation Page](docs/screenshots/02_rfq_creation_page.png)
 
 ---
 
-## 3. Architecture Overview
+### 3. Auction Details & Live Countdown (`/rfqs/:id`)
+Shows the real-time countdown timer, forced closing limit, buyer force-close button, and extension configuration summary.
+
+![Auction Details Page](docs/screenshots/03_auction_details_page.png)
+
+---
+
+### 4. Supplier Leaderboard (L1, L2, L3)
+Displays the current supplier rankings. The lowest total quote is highlighted with a crown as L1. Also shows transit days and the price breakdown (Freight + Origin + Destination).
+
+![Supplier Leaderboard](docs/screenshots/04_leaderboard_l1_l2.png)
+
+---
+
+### 5. Bid History & Activity Log
+Maintains a permanent record of every accepted bid submitted during the auction, alongside a chronological activity timeline that tracks RFQ creation, bids, rank changes, extensions, and closures.
+
+![Bid History and Activity Log](docs/screenshots/05_bid_history_and_activity_log.png)
+
+---
+
+## How the Auction Works
+
+### 1. Bidding & Total Price
+When a supplier submits a quote, they provide:
+- Supplier name
+- Freight charges
+- Origin charges
+- Destination charges
+- Transit time (in days)
+- Quote validity date
+
+The backend calculates the total price:
+$$\text{Total Quote} = \text{Freight Charges} + \text{Origin Charges} + \text{Destination Charges}$$
+
+### 2. Latest Accepted Bid Rule
+The latest accepted bid from each supplier determines their current ranking, even if a supplier submits a quote that is higher than their previous bid. All past bids are kept permanently in the database for history and auditing.
+
+### 3. Supplier Rankings (L1, L2, L3)
+- Suppliers are ranked by their latest total quote in ascending order.
+- The lowest quote becomes **L1**, the second lowest becomes **L2**, and so on.
+- **Tie-breaking:** If two suppliers submit the exact same total price, the supplier who submitted earlier gets the better rank.
+
+### 4. Automatic Auction Extension
+Buyers configure two parameters when creating the RFQ:
+- **$X$ (Trigger window in minutes):** How close to closing time an event must happen to trigger an extension.
+- **$Y$ (Extension duration in minutes):** How much time gets added when triggered.
+
+There are three configurable triggers:
+- **Trigger A:** Any accepted bid submitted during the last $X$ minutes.
+- **Trigger B:** Any supplier ranking changes during the last $X$ minutes.
+- **Trigger C:** The identity of the L1 supplier changes during the last $X$ minutes.
+
+When an extension is triggered, the new closing time is calculated as:
+$$\text{New Closing Time} = \min(\text{Current Closing Time} + Y, \text{Forced Closing Time})$$
+
+If multiple triggers are satisfied by a single bid submission, only one extension of $Y$ minutes is added.
+
+### 5. Forced Closing Time (Hard Limit)
+The buyer sets a `forced_closing_time`. The auction can never extend beyond this timestamp. Once the clock reaches this time, the auction automatically transitions to `FORCE_CLOSED`, and no further bids are accepted.
+
+---
+
+## Tech Stack & Versions
+
+Here are the exact tools and versions used in this project:
+
+### Backend
+- **Python:** 3.13.5
+- **FastAPI:** 0.165.0 (REST API endpoints)
+- **Uvicorn:** 0.54.0 (ASGI server)
+- **SQLAlchemy:** 2.1.9 (database models and queries)
+- **psycopg2-binary:** 2.9.13 (PostgreSQL driver)
+- **Alembic:** 1.20.1 (database schema migrations)
+- **Pydantic:** 2.14.4 (data validation and schemas)
+- **python-dotenv:** 1.2.4 (environment variable management)
+- **pytest:** 9.2.0 (automated testing)
+- **HTTPX:** 0.29.0 (test client)
+- **Ruff:** 0.17.6 (Python linter and code formatter)
+
+### Database
+- **PostgreSQL:** 19 (installed locally, database named `gocomet_auction`)
+
+### Frontend
+- **Node.js:** 24.18.1 / **npm:** 11.16.0
+- **React:** 19.3.1 (UI library)
+- **Vite:** 8.4.0 (frontend build tool and dev server)
+- **Tailwind CSS:** 4.3.5 (styling)
+- **React Router:** 7.18.7 (client-side routing)
+- **Axios:** 1.21.1 (HTTP client for API calls)
+- **Oxlint:** 1.94.0 (fast JavaScript/React linter)
+- **Prettier:** 3.10.1 (code formatter)
+
+---
+
+## Architecture & Implementation Details
+
+1. **PostgreSQL as the Single Source of Truth:**
+   The backend does all validation and calculations. The frontend never determines rankings, extensions, or auction status.
+
+2. **Concurrency & Row Locking (`SELECT ... FOR UPDATE`):**
+   When multiple suppliers submit bids at the same moment, race conditions could lead to incorrect rankings or missed extensions. To solve this, `submit_bid` uses SQLAlchemy's `.with_for_update()` to lock the specific RFQ row during the transaction. This serializes incoming bids so each one is evaluated against the most up-to-date state.
+
+3. **Atomic Transactions:**
+   Adding the bid, recalculating supplier rankings, evaluating extension triggers, updating the closing time, and creating the activity log entry all happen inside a single database transaction. If anything fails, the entire transaction rolls back.
+
+4. **Monetary Precision:**
+   All charges and total quotes are stored using PostgreSQL's `NUMERIC(12, 2)` and Python's `Decimal` type to avoid floating-point math issues.
+
+5. **Append-Only Activity Log:**
+   Every major action creates an immutable log entry in the `activity_logs` table (e.g. `RFQ_CREATED`, `BID_SUBMITTED`, `L1_CHANGED`, `AUCTION_EXTENDED`, `AUCTION_CLOSED`, `AUCTION_FORCE_CLOSED`).
+
+6. **Live Polling on Frontend:**
+   The auction details page polls the backend every 3 seconds so the countdown clock, leaderboard, bid table, and activity timeline stay synchronized across different browser tabs without requiring a complex WebSocket server.
+
+---
+
+## Project Structure
 
 ```text
-[ React 19 Frontend (Vite) ]
-      │ (HTTP / JSON via Axios - Polling 3s)
-      ▼
-[ FastAPI Backend (Python 3.13) ]
-      │
-      ├──> API Routers (/api/rfqs)
-      ├──> Concurrency Guard (SELECT FOR UPDATE)
-      ├──> Ranking & Extension Service (auction_service.py)
-      └──> SQLAlchemy ORM (SessionLocal)
-            │
-            ▼
-[ PostgreSQL 19 Database ]
-      ├── rfqs (Schedules, X & Y rules, Status)
-      ├── bids (Itemized quotes, timestamps, suppliers)
-      └── activity_logs (Append-only audit trail)
+GoComet_BritishAuction/
+├── .editorconfig               # Editor formatting configuration
+├── .env                        # Local database credentials (ignored by git)
+├── .env.example                # Template for environment variables
+├── .gitignore                  # Git ignore rules for venv, node_modules, etc.
+├── README.md                   # Project documentation
+├── backend/
+│   ├── alembic/                # Database migration scripts
+│   │   ├── versions/           # Migration revisions
+│   │   └── env.py              # Loads .env dynamically for migrations
+│   ├── alembic.ini             # Alembic configuration
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── __init__.py
+│   │   │   └── rfqs.py         # FastAPI endpoints for RFQs, bids, force close
+│   │   ├── database/
+│   │   │   ├── __init__.py
+│   │   │   └── session.py      # Database engine, SessionLocal, and get_db()
+│   │   ├── models/
+│   │   │   ├── __init__.py
+│   │   │   ├── activity_log.py # ActivityLog database model
+│   │   │   ├── bid.py          # Bid database model
+│   │   │   └── rfq.py          # RFQ database model
+│   │   ├── schemas/
+│   │   │   ├── __init__.py
+│   │   │   ├── bid.py          # Pydantic schemas for bids
+│   │   │   └── rfq.py          # Pydantic schemas for RFQs and rankings
+│   │   └── services/
+│   │       ├── __init__.py
+│   │       └── auction_service.py # Core bidding, ranking, and extension logic
+│   ├── tests/
+│   │   ├── __init__.py
+│   │   ├── test_auction_engine.py  # Base engine tests
+│   │   └── test_audit_scenarios.py # Tests for all 8 audit scenarios
+│   ├── main.py                 # FastAPI application and CORS setup
+│   └── requirements.txt        # Backend dependencies
+├── frontend/
+│   ├── public/                 # Static assets and icons
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── CountdownTimer.jsx # Live countdown with trigger window alert
+│   │   │   └── Navbar.jsx         # Navigation bar
+│   │   ├── pages/
+│   │   │   ├── CreateRFQPage.jsx  # Form to publish new RFQs
+│   │   │   ├── RFQDetailPage.jsx  # Live bidding, leaderboard, and logs
+│   │   │   └── RFQListPage.jsx    # Auction listing with status filter
+│   │   ├── api.js              # Axios API service
+│   │   ├── App.css
+│   │   ├── App.jsx             # React Router setup
+│   │   ├── index.css           # Tailwind CSS imports
+│   │   └── main.jsx            # React root mount
+│   ├── package.json            # Frontend dependencies and scripts
+│   └── vite.config.js          # Vite and Tailwind config
+└── docs/
+    └── screenshots/            # UI screenshots used in this README
 ```
 
 ---
 
-## 4. Prerequisites
+## Setup Instructions
 
-Ensure you have the following installed on your machine:
-- **Python:** 3.11 or newer (tested with Python 3.13.5)
-- **Node.js & npm:** Node.js v20+ and npm 10+ (tested with Node 24.18.1 / npm 11.16.0)
-- **PostgreSQL:** Version 14 or newer (tested with PostgreSQL 19)
-- **Git:** Version 2.40+
+### Prerequisites
+- Python 3.11 or newer (tested with 3.13.5)
+- Node.js 20 or newer (tested with 24.18.1) and npm
+- PostgreSQL 14 or newer (tested with PostgreSQL 19)
+- Git
 
 ---
 
-## 5. PostgreSQL Database Setup
-
-1. Start your local PostgreSQL service (e.g. `postgresql-x64-19` on Windows or `systemctl start postgresql` on Linux).
-2. Create the application database using pgAdmin, `psql`, or standard SQL:
+### Step 1: Database Setup
+1. Make sure your PostgreSQL service is running.
+2. Create the database using pgAdmin or `psql`:
    ```sql
    CREATE DATABASE gocomet_auction;
    ```
 
 ---
 
-## 6. Environment Configuration
-
-The application uses an environment variable file (`.env`) placed in the project root.
-
-1. Copy the example configuration template:
+### Step 2: Environment Variables
+1. Copy `.env.example` to create `.env` in the root folder:
    ```bash
    cp .env.example .env
    ```
-2. Open `.env` and configure your database credentials:
+2. Update the `DATABASE_URL` with your local PostgreSQL password:
    ```env
    DATABASE_URL=postgresql+psycopg2://postgres:YOUR_PASSWORD@localhost:5432/gocomet_auction
    ```
-   > **Note:** If your password contains special characters (such as `@`, `#`, `:`, or `/`), ensure they are properly URL-encoded (e.g. `@` becomes `%40`, `#` becomes `%23`).
+   > **Note:** If your password contains special characters like `@` or `#`, URL-encode them (for example, `@` becomes `%40`, `#` becomes `%23`).
 
 ---
 
-## 7. Backend Setup & Startup
-
-1. Open a terminal and navigate to the `backend/` directory:
+### Step 3: Backend Setup
+1. Navigate to the `backend/` folder:
    ```bash
    cd backend
    ```
 2. Activate your virtual environment:
-   - **Windows (PowerShell):**
+   - **Windows PowerShell:**
      ```powershell
      .\venv\Scripts\Activate.ps1
      ```
@@ -162,28 +253,27 @@ The application uses an environment variable file (`.env`) placed in the project
    ```bash
    pip install -r requirements.txt
    ```
-4. Run database migrations to create all tables:
+4. Run migrations to create the database tables:
    ```bash
    alembic upgrade head
    ```
-5. Start the FastAPI development server:
+5. Start the backend server:
    ```bash
    uvicorn main:app --reload --host 127.0.0.1 --port 8000
    ```
-6. **API Documentation:**
-   - Interactive Swagger UI: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-   - ReDoc alternative: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-   - Health check: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+6. The backend will be running at `http://127.0.0.1:8000`.
+   - **Swagger API Docs:** `http://127.0.0.1:8000/docs`
+   - **ReDoc:** `http://127.0.0.1:8000/redoc`
+   - **Health check:** `http://127.0.0.1:8000/health`
 
 ---
 
-## 8. Frontend Setup & Startup
-
-1. Open a second terminal and navigate to the `frontend/` directory:
+### Step 4: Frontend Setup
+1. Open a new terminal and navigate to the `frontend/` folder:
    ```bash
    cd frontend
    ```
-2. Install npm dependencies:
+2. Install frontend dependencies:
    ```bash
    npm install
    ```
@@ -191,111 +281,50 @@ The application uses an environment variable file (`.env`) placed in the project
    ```bash
    npm run dev
    ```
-4. Open your browser and navigate to:
-   ```text
-   http://localhost:5173
-   ```
+4. Open your browser and go to `http://localhost:5173`.
 
 ---
 
-## 9. Testing & Quality Assurance
+## API Endpoints
 
-### A. Run Backend Automated Test Suite
-From the `backend/` directory:
-```bash
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/rfqs` | Create a new RFQ auction |
+| `GET` | `/api/rfqs` | List all RFQs with current status and lowest quote |
+| `GET` | `/api/rfqs/{id}` | Get complete RFQ details, current rankings, bids, and activity logs |
+| `POST` | `/api/rfqs/{id}/bids` | Submit a supplier quote (with row locking and extension checks) |
+| `POST` | `/api/rfqs/{id}/force-close` | Manually force close an active auction |
+| `GET` | `/health` | Health check endpoint |
+
+---
+
+## Running Tests & Linters
+
+### Backend Tests
+From the `backend/` folder with your virtual environment activated:
+```powershell
 pytest -v
 ```
-Runs 13 end-to-end integration tests covering:
-- Health checks and RFQ CRUD operations
-- Multi-supplier bidding and dynamic L1 re-ranking
-- Latest bid precedence rule
-- Isolated extension triggers (Rank Change, L1 Change, Multiple Triggers)
-- Boundary condition checks (bids before, exactly at, and after closing)
-- Forced closure hard ceiling enforcement
-- Concurrency and race condition testing under parallel load
-- Monetary precision and append-only activity logging
+All 13 tests pass:
+- RFQ creation, validation, and listing
+- Multi-supplier bidding and L1 re-ranking
+- Latest bid precedence rule (50k $\rightarrow$ 45k $\rightarrow$ 55k)
+- Extension triggers (Rank Change, L1 Change, Multiple Triggers)
+- Boundary checks (before closing, exactly at closing, after closing)
+- Forced closure ceiling enforcement
+- Concurrent multi-threaded bidding with row-level locks
+- Decimal precision and activity logging
 
-### B. Run Python Linting & Formatting
-```bash
+### Code Quality Checks
+```powershell
+# Python linting
+cd backend
 ruff check
-ruff format --check
-```
 
-### C. Run Frontend Linting & Production Build
-From the `frontend/` directory:
-```bash
+# Frontend linting
+cd ../frontend
 npm run lint
+
+# Frontend production build
 npm run build
-```
-
----
-
-## 10. Database Migrations Reference
-
-- **Apply all pending migrations:**
-  ```bash
-  alembic upgrade head
-  ```
-- **Inspect current migration state:**
-  ```bash
-  alembic current
-  ```
-- **Generate a new migration after model changes:**
-  ```bash
-  alembic revision --autogenerate -m "describe_change"
-  ```
-
----
-
-## 11. Project Directory Structure
-
-```text
-GoComet_BritishAuction/
-├── .editorconfig               # Unified indentation and formatting rules
-├── .env                        # Local database credentials (GIT-IGNORED)
-├── .env.example                # Sanitized environment template
-├── .gitignore                  # Comprehensive exclusion rules
-├── README.md                   # Complete system documentation
-├── backend/
-│   ├── alembic/                # Database migration scripts
-│   │   ├── versions/           # Versioned migration revisions
-│   │   └── env.py              # Dynamic .env configuration loader
-│   ├── alembic.ini             # Alembic configuration
-│   ├── app/
-│   │   ├── api/
-│   │   │   └── rfqs.py         # REST endpoints for RFQs, bids & closures
-│   │   ├── database/
-│   │   │   └── session.py      # SQLAlchemy engine, sessionmaker & Base
-│   │   ├── models/
-│   │   │   ├── rfq.py          # RFQ table model
-│   │   │   ├── bid.py          # Bid table model
-│   │   │   └── activity_log.py # Audit activity log table model
-│   │   ├── schemas/
-│   │   │   ├── rfq.py          # Pydantic schemas for RFQ I/O
-│   │   │   └── bid.py          # Pydantic schemas for Bids & Rankings
-│   │   └── services/
-│   │       └── auction_service.py # Core bidding, ranking & extension engine
-│   ├── tests/
-│   │   ├── test_auction_engine.py  # Base engine tests
-│   │   └── test_audit_scenarios.py # Comprehensive 8-scenario audit suite
-│   ├── main.py                 # FastAPI application root & CORS setup
-│   └── requirements.txt        # Isolated Python dependencies
-├── frontend/
-│   ├── public/                 # Static assets
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── CountdownTimer.jsx # Live countdown with trigger alerts
-│   │   │   └── Navbar.jsx         # App navigation header
-│   │   ├── pages/
-│   │   │   ├── RFQListPage.jsx    # Auction listing with status filters
-│   │   │   ├── CreateRFQPage.jsx  # RFQ configuration & publish form
-│   │   │   └── RFQDetailPage.jsx  # Live bidding, leaderboard & audit log
-│   │   ├── api.js              # Axios HTTP client
-│   │   ├── App.jsx             # React Router route definitions
-│   │   ├── index.css           # Tailwind CSS imports & global styles
-│   │   └── main.jsx            # React root mount
-│   ├── package.json            # Frontend dependencies & scripts
-│   └── vite.config.js          # Vite & Tailwind v4 plugin config
-└── docs/
-    └── screenshots/            # Verification & UI walkthrough screenshots
 ```
