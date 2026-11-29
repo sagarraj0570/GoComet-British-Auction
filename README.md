@@ -121,6 +121,10 @@ Here are the exact tools and versions used in this project:
 
 ## Architecture & Implementation Details
 
+For detailed architectural flowcharts and entity relationships, see:
+- [High-Level Design (HLD)](docs/HLD.md)
+- [Database Schema Design](docs/DATABASE_SCHEMA.md)
+
 1. **PostgreSQL as the Single Source of Truth:**
    The backend does all validation and calculations. The frontend never determines rankings, extensions, or auction status.
 
@@ -198,6 +202,8 @@ GoComet_BritishAuction/
 │   ├── package.json            # Frontend dependencies and scripts
 │   └── vite.config.js          # Vite and Tailwind config
 └── docs/
+    ├── HLD.md                  # High-level design document and workflow diagrams
+    ├── DATABASE_SCHEMA.md      # Database schema design and ER diagram
     └── screenshots/            # UI screenshots used in this README
 ```
 
